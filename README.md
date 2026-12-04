@@ -10,6 +10,27 @@
 └──────────────────────┘
 ```
 
+[![Release](https://img.shields.io/github/v/release/js-ch3n/lan-chat?display_name=tag&label=release)](https://github.com/js-ch3n/lan-chat/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.20-7F52FF.svg)](https://kotlinlang.org)
+[![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84.svg)](https://developer.android.com/about/versions/oreo)
+[![Tests](https://img.shields.io/badge/tests-54%20passed-success.svg)](#测试与验证)
+
+## 下载安装
+
+- **APK 下载**：[Releases](https://github.com/js-ch3n/lan-chat/releases/latest) 中的 `LANChat-debug.apk`（约 22 MB，使用 Android 默认 Debug 签名，可直接安装）
+- 系统要求：Android 8.0（API 26）及以上
+- 安装时需允许「安装未知来源应用」；首次启动主机服务时建议授予通知权限
+- 也可以从源码自行构建：见 [构建 APK](#构建-apk)
+
+## 截图
+
+> 截图占位：将图片放入 `docs/screenshots/`（例如 `home.png`、`host.png`、`web-chat.png`），再把下表替换为图片链接。
+
+| 首页 | 主机页（地址 + 二维码） | 浏览器客户端 |
+|:---:|:---:|:---:|
+| 待补充 | 待补充 | 待补充 |
+
 ## 功能一览
 
 | 模块 | 已实现功能 |
@@ -202,7 +223,7 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 | 项目 | 值 |
 |---|---|
-| APK 路径 | `dist/LANChat-debug.apk` |
+| APK 路径 | `dist/LANChat-debug.apk`（发布在 [Releases · v1.0.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.0.0)） |
 | 大小 | 23,023,759 字节（约 22 MB） |
 | SHA-256 | `BA58F9EE0AD9DEF1B55C3CDA85040012121241688A355FAD42564F670831E074` |
 | 包名 / 版本 | `com.lanchat.app` / 1.0.0 (versionCode 1) |
@@ -218,4 +239,13 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 - 昵称全局唯一：离线后同一昵称可被重新使用并继承历史身份。
 - 没有账号体系与端到端加密，适用于可信的局域网环境。
 - 未在真实多机热点环境中验证（见「测试与验证」说明）。
+
+## 贡献
+
+欢迎提 Issue 或 PR。提交前请确保 `./gradlew testDebugUnitTest` 全部通过。
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 开源，© 2026 js-ch3n。
+
 
