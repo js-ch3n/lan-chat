@@ -88,7 +88,7 @@ class ChatService : Service() {
                     throw PortInUseException(port)
                 }
                 repository.ensureDefaultRoom()
-                engine = ChatServerEngine.create(port, repository, container.webAssets) { line ->
+                engine = ChatServerEngine.create(port, repository, container.webAssets, container.media) { line ->
                     ServerController.log(line)
                 }
                 server = engine

@@ -1,4 +1,4 @@
-# LAN Chat — Fully Offline LAN Multi-User Chat
+﻿# LAN Chat — Fully Offline LAN Multi-User Chat
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -16,7 +16,7 @@ One Android phone turns on its personal hotspot and starts the built-in chat ser
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.1.20-7F52FF.svg)](https://kotlinlang.org)
 [![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84.svg)](https://developer.android.com/about/versions/oreo)
-[![Tests](https://img.shields.io/badge/tests-54%20passed-success.svg)](#testing-and-verification)
+[![Tests](https://img.shields.io/badge/tests-58%20passed-success.svg)](#testing-and-verification)
 
 ## Download and Install
 
@@ -38,10 +38,10 @@ One Android phone turns on its personal hotspot and starts the built-in chat ser
 | Area | Implemented |
 |---|---|
 | Host | Dynamic detection of the local IPv4 address (not hard-coded to `192.168.43.1`), multiple candidate IPs to choose from, manual IP entry, configurable port (default 8080), access URL + QR code (ZXing), copy / share the address, online user list, start / stop the service, runtime status and logs, shortcut to the system hotspot settings, foreground service + WakeLock to survive screen-off, join the chat as the host device itself |
-| Browser client | Join with a nickname, room list / create room, real-time send and receive, sender nickname and time, online-user sidebar, system messages (join / leave), history with scroll-up paging, auto-scroll, disconnect notice, exponential-backoff auto reconnect, backfill of messages missed while offline, XSS-safe rendering, responsive on mobile and desktop, dark mode |
-| Android client | Server address / nickname setup screen, room list (create / join), native chat screen, online-user panel, connection status bar, exponential-backoff reconnect, heartbeat detection, message deduplication, send-failure notice with retry, history paging |
-| Backend | `GET /health`, `POST /api/v1/session`, `GET/POST /api/v1/rooms`, `POST /api/v1/rooms/{id}/join`, `GET /api/v1/rooms/{id}/messages`, `GET /api/v1/users/online`, WebSocket `/ws`; messages are written to the database before broadcast; idempotent deduplication by `clientMessageId`; token validation; nickname / message length / room permission checks; rate limiting |
-| Database | Room: `users`, `chat_rooms`, `room_members`, `messages` (history is kept across server restarts; there is a default public room) |
+| Browser client | Join with a nickname, room list / create room, real-time send and receive, sender nickname and time, online-user sidebar, system messages (join / leave), history with scroll-up paging, auto-scroll, disconnect notice, exponential-backoff auto reconnect, backfill of messages missed while offline, XSS-safe rendering, responsive on mobile and desktop, dark and light themes, **image messages** (pick / drag-and-drop / paste, client-side compression, upload progress, click to zoom), aurora background with frosted glass, prism edges, neumorphic buttons and ripple / flowing-border / scramble-decode / gooey details |
+| Android client | Server address / nickname setup screen, room list (create / join), native chat screen, online-user panel, connection status bar, exponential-backoff reconnect, heartbeat detection, message deduplication, send-failure notice with retry, history paging, **send and view images** (auto-compressed to JPEG, long edge ≤ 1440 px) |
+| Backend | `GET /health`, `POST /api/v1/session`, `GET/POST /api/v1/rooms`, `POST /api/v1/rooms/{id}/join`, `GET /api/v1/rooms/{id}/messages`, `GET /api/v1/users/online`, `POST /api/v1/uploads`, `GET /media/{name}`, WebSocket `/ws`; messages are written to the database before broadcast; idempotent deduplication by `clientMessageId`; token validation; nickname / message length / room permission checks; rate limiting; image uploads are identified by magic bytes (PNG / JPEG / GIF / WebP only — SVG and HTML are rejected) and stored under unguessable file names |
+| Database | Room: `users`, `chat_rooms`, `room_members`, `messages` (history is kept across server restarts; there is a default public room; schema v2 adds `messages.image_url`, with a v1→v2 migration) |
 
 ## Tech Stack
 
@@ -79,9 +79,9 @@ LANChat/
 │       │   │   ├── host/HostViewModel        # Host screen state
 │       │   │   ├── model/                    # Protocol DTOs, validation
 │       │   │   ├── network/                  # IP detection, address normalization, backoff, Ktor client
-│       │   │   ├── server/                   # Ktor server, hub, repository, foreground service, state
+│       │   │   ├── server/                   # Ktor server, hub, repository, media store, foreground service
 │       │   │   ├── ui/                       # Compose UI (home / host / client / theme)
-│       │   │   └── util/QrCodeGenerator
+│       │   │   └── util/                     # QR code generator, image compressor
 │       │   └── res/
 │       └── test/                             # Unit tests + integration tests
 ├── gradle/libs.versions.toml
@@ -162,15 +162,17 @@ Install the same APK → "Join a chat room" → enter the server address (for ex
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/health` | Health check `{"status":"ok","version":"1.0.0","server_time":...}` |
+| GET | `/health` | Health check `{"status":"ok","version":"1.1.0","server_time":...}` |
 | POST | `/api/v1/session` | `{"nickname":"Jason"}` → `{"token":"...","user_id":1,"nickname":"Jason"}` |
 | GET | `/api/v1/rooms` | Room list (with `member_count` / `online_count`) |
 | POST | `/api/v1/rooms` | `{"name":"Dev Team"}` creates a room |
 | POST | `/api/v1/rooms/{id}/join` | Join a room; returns the last 50 messages and the members |
 | GET | `/api/v1/rooms/{id}/messages` | `?afterId=` (backfill after a disconnect) / `?beforeId=` (scroll-up paging) / `?limit=` (≤200) |
 | GET | `/api/v1/users/online` | Online users, optionally with `?roomId=` |
+| POST | `/api/v1/uploads` | Raw image bytes in the body → `{"url":"/media/<id>.<ext>","size":12345}`; PNG / JPEG / GIF / WebP only, ≤8 MB |
+| GET | `/media/{name}` | Serve an uploaded image (unauthenticated, cache-immutable, `nosniff`); the random file name is the capability |
 
-All endpoints except `/health` and `/session` require the header `Authorization: Bearer <token>` (`?token=` is also accepted).
+All endpoints except `/health` and `/session` require the header `Authorization: Bearer <token>` (`?token=` is also accepted). `/media/*` is served without a token because it is loaded by `<img src>`; the 32-hex-character file name is unguessable and acts as the access key.
 
 ### WebSocket
 
@@ -180,6 +182,7 @@ Client → server:
 
 ```json
 {"type":"message.send","payload":{"clientMessageId":"uuid","roomId":1,"content":"Hello everyone!"}}
+{"type":"message.send","payload":{"clientMessageId":"uuid","roomId":1,"content":"","imageUrl":"/media/9f3a….jpg"}}
 {"type":"room.join","payload":{"roomId":2}}
 {"type":"ping"}
 ```
@@ -200,7 +203,7 @@ Message handling order: validate → write to SQLite (`(room_id, client_message_
 ## Testing and Verification
 
 ```bash
-./gradlew testDebugUnitTest      # 54 tests, all passing
+./gradlew testDebugUnitTest      # 58 tests, all passing
 ```
 
 | Test class | Count | Coverage |
@@ -214,6 +217,7 @@ Message handling order: validate → write to SQLite (`(room_id, client_message_
 | `ChatServerEngineTest` | 3 | Port-in-use detection, a real CIO engine binding to `0.0.0.0`, HTTP reachability, port release after `stop`, fast failure when the port is taken |
 | `ServerIntegrationTest` | 12 | Every REST endpoint + auth + permission checks, WebSocket send / receive / ack / broadcast / presence / room switching / invalid token / duplicate-message idempotency, rate limiting and error frames, reconnect with the same token replacing the old connection, message persistence after a restart with a file database, hub broadcast and session replacement |
 | `RealServerE2ETest` | 1 | Real CIO server (real port) + real HTTP/WebSocket client: web assets, session, rooms, real-time messages, REST history |
+| `ImageMessageTest` | 4 | Image upload → `/media/{name}` serving with the sniffed content type → image message ack + history → rejection of unknown `imageUrl` / non-image payloads → upload without a token |
 | `MainActivitySmokeTest` | 2 | Robolectric + Compose: launching `MainActivity`, rendering the home screen, and opening the host and client setup screens all without crashing |
 
 Notes:
@@ -226,10 +230,10 @@ Notes:
 
 | Item | Value |
 |---|---|
-| APK path | `dist/LANChat-debug.apk` (published in [Releases · v1.0.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.0.0)) |
-| Size | 23,023,759 bytes (~22 MB) |
-| SHA-256 | `BA58F9EE0AD9DEF1B55C3CDA85040012121241688A355FAD42564F670831E074` |
-| Package / version | `com.lanchat.app` / 1.0.0 (versionCode 1) |
+| APK path | `dist/LANChat-debug.apk` (build output; upload to [Releases](https://github.com/js-ch3n/lan-chat/releases) when publishing) |
+| Size | 23,054,467 bytes (~22 MB) |
+| SHA-256 | `634BB574AEBCEA49FC44623129E71F451A2129FE98ECB93B30C9B95417B9DDBF` |
+| Package / version | `com.lanchat.app` / 1.1.0 (versionCode 2) |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | Signing | Android debug certificate, APK Signature Scheme v2 (`apksigner verify` passes) |
 | Bundled web assets | `assets/web/index.html`, `assets/web/style.css`, `assets/web/app.js` |
@@ -237,10 +241,11 @@ Notes:
 
 ## Known Limitations
 
-- No image / file / voice messages (v1 focuses on reliable text chat).
+- Images are supported; files and voice messages are not (v1.1 focuses on reliable text and picture chat).
+- Uploaded images are kept on the host and capped at 4000 files (oldest deleted first); there is no per-room quota.
 - The app does not turn the system hotspot on or off by itself (the user does it manually; the app offers a shortcut).
 - Nicknames are globally unique: once offline, the same nickname can be taken again and inherits the previous identity's history.
-- No account system and no end-to-end encryption; intended for trusted LAN environments.
+- No account system and no end-to-end encryption; intended for trusted LAN environments. Uploaded images are reachable by URL without a token, so anyone who can guess or obtain a link can view it.
 - Not verified on a real multi-device hotspot setup (see the notes under "Testing and Verification").
 
 ## Contributing

@@ -88,11 +88,13 @@ data class MessageRow(
     val senderName: String,
     val content: String,
     val createdAt: Long,
+    val imageUrl: String? = null,
 )
 
 private const val MESSAGE_SELECT = """
     SELECT m.id AS messageId, m.client_message_id AS clientMessageId, m.room_id AS roomId,
-           m.sender_id AS senderId, u.nickname AS senderName, m.content AS content, m.created_at AS createdAt
+           m.sender_id AS senderId, u.nickname AS senderName, m.content AS content, m.created_at AS createdAt,
+           m.image_url AS imageUrl
     FROM messages m INNER JOIN users u ON u.id = m.sender_id
 """
 

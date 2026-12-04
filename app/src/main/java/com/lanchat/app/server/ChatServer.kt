@@ -12,6 +12,7 @@ import com.lanchat.app.model.Protocol
 import com.lanchat.app.model.RoomJoinPayload
 import com.lanchat.app.model.RoomListResponse
 import com.lanchat.app.model.SessionRequest
+import com.lanchat.app.model.UploadResponse
 import com.lanchat.app.model.WsType
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -26,6 +27,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
+import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -56,6 +58,7 @@ import java.util.concurrent.ConcurrentHashMap
 class ChatServer(
     private val repository: ChatRepository,
     private val assets: WebAssets,
+    private val media: MediaStore? = null,
     private val log: (String) -> Unit = {},
 ) {
     private val assetCache = ConcurrentHashMap<String, CachedAsset>()
@@ -91,6 +94,7 @@ class ChatServer(
                 get("/health") { call.respond(repository.health()) }
                 route("/api/v1") { apiRoutes() }
                 webSocket("/ws") { handleWebSocket() }
+                get("/media/{name}") { call.respondMedia(media) }
                 staticWeb()
             }
         }
@@ -135,6 +139,57 @@ class ChatServer(
             val roomId = call.request.queryParameters["roomId"]?.toLongOrNull()
             call.respond(OnlineUsersResponse(repository.onlineUsers(roomId)))
         }
+
+        /**
+         * 上传一张图片（原始字节，Content-Type 不作为可信依据）：
+         * 成功返回 {url, size}，之后用该 url 发送图片消息。
+         */
+        post("/uploads") {
+            call.requireUser() ?: return@post call.unauthorized()
+            val store = media ?: return@post call.respond(
+                HttpStatusCode.NotImplemented,
+                ErrorResponse(ErrorCode.UNSUPPORTED_MEDIA, "当前服务器未启用图片"),
+            )
+            val declared = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+            if (declared != null && declared > MediaStore.MAX_BYTES) {
+                return@post call.respond(
+                    HttpStatusCode.PayloadTooLarge,
+                    ErrorResponse(ErrorCode.MEDIA_TOO_LARGE, "图片不能超过 ${MediaStore.MAX_BYTES / 1024 / 1024} MB"),
+                )
+            }
+            val bytes = try {
+                call.receive<ByteArray>()
+            } catch (_: Exception) {
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    ErrorResponse(ErrorCode.INVALID_REQUEST, "无法读取图片数据"),
+                )
+            }
+            if (bytes.size > MediaStore.MAX_BYTES) {
+                return@post call.respond(
+                    HttpStatusCode.PayloadTooLarge,
+                    ErrorResponse(ErrorCode.MEDIA_TOO_LARGE, "图片不能超过 ${MediaStore.MAX_BYTES / 1024 / 1024} MB"),
+                )
+            }
+            val stored = store.save(bytes) ?: return@post call.respond(
+                HttpStatusCode.UnsupportedMediaType,
+                ErrorResponse(ErrorCode.UNSUPPORTED_MEDIA, "只支持 PNG / JPEG / GIF / WebP 图片"),
+            )
+            log("media uploaded: ${stored.url} (${stored.size} bytes)")
+            call.respond(HttpStatusCode.Created, UploadResponse(url = stored.url, size = stored.size))
+        }
+    }
+
+    /** 图片文件：文件名不可预测，因此不需要 token；内容类型由扩展名决定并禁止嗅探 */
+    private suspend fun ApplicationCall.respondMedia(store: MediaStore?) {
+        val name = parameters["name"] ?: return respond(HttpStatusCode.NotFound, "Not Found")
+        val file = store?.fileFor(name) ?: return respond(HttpStatusCode.NotFound, "Not Found")
+        val bytes = withContext(Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() }
+            ?: return respond(HttpStatusCode.NotFound, "Not Found")
+        response.header(HttpHeaders.CacheControl, "public, max-age=31536000, immutable")
+        response.header("X-Content-Type-Options", "nosniff")
+        response.header("Content-Security-Policy", "default-src 'none'; sandbox")
+        respondBytes(bytes, ContentType.parse(MediaStore.contentTypeOf(name)))
     }
 
     private suspend fun ApplicationCall.pathRoomId(): Long? {
@@ -318,7 +373,7 @@ class ChatServer(
                     return
                 }
                 try {
-                    when (val result = repository.postMessage(user, session.roomId, payload.clientMessageId, payload.content)) {
+                    when (val result = repository.postMessage(user, session.roomId, payload.clientMessageId, payload.content, payload.imageUrl)) {
                         is PostResult.Created -> {
                             send(repository.encodeMessageAck(MessageAckPayload(payload.clientMessageId, result.message.messageId, result.message.roomId, result.message.createdAt)))
                             // 先写库，后广播给聊天室其他成员

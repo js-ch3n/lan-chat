@@ -1,4 +1,4 @@
-# LAN Chat — 完全离线的局域网多人聊天
+﻿# LAN Chat — 完全离线的局域网多人聊天
 
 [English](README.md) | **简体中文**
 
@@ -16,7 +16,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.1.20-7F52FF.svg)](https://kotlinlang.org)
 [![minSdk](https://img.shields.io/badge/minSdk-26-3DDC84.svg)](https://developer.android.com/about/versions/oreo)
-[![Tests](https://img.shields.io/badge/tests-54%20passed-success.svg)](#测试与验证)
+[![Tests](https://img.shields.io/badge/tests-58%20passed-success.svg)](#测试与验证)
 
 ## 下载安装
 
@@ -38,10 +38,10 @@
 | 模块 | 已实现功能 |
 |---|---|
 | 主机（Host） | 动态检测本机 IPv4（不写死 192.168.43.1）、多候选 IP 可选、手动指定 IP、端口可改（默认 8080）、访问地址 + 二维码（ZXing）、复制 / 分享地址、在线用户列表、启动 / 停止服务、运行状态与日志、跳转系统热点设置、前台服务 + WakeLock 熄屏保活、以本机身份进入聊天 |
-| 浏览器客户端 | 输入昵称加入、聊天室列表 / 创建、实时收发、发送者昵称与时间、在线用户侧栏、系统消息（加入 / 离开）、历史记录与向上翻页、自动滚动、断线提示、指数退避自动重连、断线期间消息补齐、XSS 安全渲染、移动端 / 桌面端响应式、深色模式 |
-| Android 客户端 | 服务器地址 / 昵称配置页、聊天室列表（创建 / 加入）、原生聊天页、在线用户面板、连接状态条、指数退避重连、心跳检测、消息去重、发送失败提示与重试、历史消息翻页 |
-| 后端 | `GET /health`、`POST /api/v1/session`、`GET/POST /api/v1/rooms`、`POST /api/v1/rooms/{id}/join`、`GET /api/v1/rooms/{id}/messages`、`GET /api/v1/users/online`、WebSocket `/ws`；消息先写库再广播；clientMessageId 幂等去重；Token 校验；昵称 / 消息长度 / 聊天室权限校验；限流 |
-| 数据库 | Room：`users`、`chat_rooms`、`room_members`、`messages`（服务器重启后历史消息保留，默认公共聊天室） |
+| 浏览器客户端 | 输入昵称加入、聊天室列表 / 创建、实时收发、发送者昵称与时间、在线用户侧栏、系统消息（加入 / 离开）、历史记录与向上翻页、自动滚动、断线提示、指数退避自动重连、断线期间消息补齐、XSS 安全渲染、移动端 / 桌面端响应式、深色与浅色主题、**图片消息**（选择 / 拖拽 / 粘贴、本地压缩、上传进度、点击放大）、极光氛围 + 磨砂玻璃 + 棱镜描边 + 新拟态按钮，以及涟漪 / 流光边框 / 乱码解码 / 黏性融合等细节 |
+| Android 客户端 | 服务器地址 / 昵称配置页、聊天室列表（创建 / 加入）、原生聊天页、在线用户面板、连接状态条、指数退避重连、心跳检测、消息去重、发送失败提示与重试、历史消息翻页、**发送与查看图片**（自动压缩为 JPEG，长边 ≤ 1440 px） |
+| 后端 | `GET /health`、`POST /api/v1/session`、`GET/POST /api/v1/rooms`、`POST /api/v1/rooms/{id}/join`、`GET /api/v1/rooms/{id}/messages`、`GET /api/v1/users/online`、`POST /api/v1/uploads`、`GET /media/{name}`、WebSocket `/ws`；消息先写库再广播；clientMessageId 幂等去重；Token 校验；昵称 / 消息长度 / 聊天室权限校验；限流；图片按魔数识别（仅 PNG / JPEG / GIF / WebP，拒绝 SVG 与 HTML），以不可猜测的文件名保存 |
+| 数据库 | Room：`users`、`chat_rooms`、`room_members`、`messages`（服务器重启后历史消息保留，默认公共聊天室；v2 新增 `messages.image_url`，带 v1→v2 迁移） |
 
 ## 技术栈
 
@@ -79,9 +79,9 @@ LANChat/
 │       │   │   ├── host/HostViewModel        # 主机页状态
 │       │   │   ├── model/                    # 协议 DTO、校验
 │       │   │   ├── network/                  # IP 检测、地址规范化、退避、Ktor 客户端
-│       │   │   ├── server/                   # Ktor 服务器、Hub、Repository、前台服务、状态
+│       │   │   ├── server/                   # Ktor 服务器、Hub、Repository、媒体存储、前台服务
 │       │   │   ├── ui/                       # Compose 界面（home / host / client / theme）
-│       │   │   └── util/QrCodeGenerator
+│       │   │   └── util/                     # 二维码生成、图片压缩
 │       │   └── res/
 │       └── test/                             # 单元测试 + 集成测试
 ├── gradle/libs.versions.toml
@@ -162,15 +162,17 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/health` | 健康检查 `{"status":"ok","version":"1.0.0","server_time":...}` |
+| GET | `/health` | 健康检查 `{"status":"ok","version":"1.1.0","server_time":...}` |
 | POST | `/api/v1/session` | `{"nickname":"Jason"}` → `{"token":"...","user_id":1,"nickname":"Jason"}` |
 | GET | `/api/v1/rooms` | 聊天室列表（含 member_count / online_count） |
 | POST | `/api/v1/rooms` | `{"name":"开发组"}` 创建聊天室 |
 | POST | `/api/v1/rooms/{id}/join` | 加入聊天室，返回最近 50 条消息与成员 |
 | GET | `/api/v1/rooms/{id}/messages` | `?afterId=`（断线补齐）/ `?beforeId=`（向上翻页）/ `?limit=`（≤200） |
 | GET | `/api/v1/users/online` | 在线用户，可加 `?roomId=` |
+| POST | `/api/v1/uploads` | 请求体为图片原始字节 → `{"url":"/media/<id>.<ext>","size":12345}`；仅 PNG / JPEG / GIF / WebP，≤8 MB |
+| GET | `/media/{name}` | 读取已上传图片（无需 token，强缓存 + `nosniff`），随机文件名即访问凭证 |
 
-除 `/health` 与 `/session` 外，均需请求头 `Authorization: Bearer <token>`（也接受 `?token=`）。
+除 `/health` 与 `/session` 外，均需请求头 `Authorization: Bearer <token>`（也接受 `?token=`）。`/media/*` 由 `<img src>` 直接加载，因此不校验 token，靠 32 位十六进制的随机文件名作为访问凭证。
 
 ### WebSocket
 
@@ -180,6 +182,7 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 ```json
 {"type":"message.send","payload":{"clientMessageId":"uuid","roomId":1,"content":"Hello everyone!"}}
+{"type":"message.send","payload":{"clientMessageId":"uuid","roomId":1,"content":"","imageUrl":"/media/9f3a….jpg"}}
 {"type":"room.join","payload":{"roomId":2}}
 {"type":"ping"}
 ```
@@ -200,7 +203,7 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 ## 测试与验证
 
 ```bash
-./gradlew testDebugUnitTest      # 54 个测试，全部通过
+./gradlew testDebugUnitTest      # 58 个测试，全部通过
 ```
 
 | 测试类 | 数量 | 覆盖内容 |
@@ -214,6 +217,7 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 | `ChatServerEngineTest` | 3 | 端口占用检测、真实 CIO 引擎 `0.0.0.0` 绑定、HTTP 可访问、stop 后释放端口、端口被占用时快速失败 |
 | `ServerIntegrationTest` | 12 | REST 全部接口 + 鉴权 + 权限校验、WebSocket 收发 / ack / 广播 / presence / 房间切换 / 非法 Token / 重复消息幂等、限流与错误帧、同一 token 重连替换旧连接、文件数据库重启后消息持久化、Hub 广播与会话替换 |
 | `RealServerE2ETest` | 1 | 真实 CIO 服务器（真实端口）+ 真实 HTTP/WebSocket 客户端：网页资源、会话、房间、实时消息、REST 历史 |
+| `ImageMessageTest` | 4 | 图片上传 → `/media/{name}` 按嗅探结果回传 → 图片消息 ack 与历史 → 未知 imageUrl / 非图片内容被拒绝 → 无 token 上传被拒绝 |
 | `MainActivitySmokeTest` | 2 | Robolectric + Compose：启动 `MainActivity`，首页渲染、进入主机页、进入客户端配置页均不崩溃 |
 
 说明：
@@ -226,10 +230,10 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 | 项目 | 值 |
 |---|---|
-| APK 路径 | `dist/LANChat-debug.apk`（发布在 [Releases · v1.0.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.0.0)） |
-| 大小 | 23,023,759 字节（约 22 MB） |
-| SHA-256 | `BA58F9EE0AD9DEF1B55C3CDA85040012121241688A355FAD42564F670831E074` |
-| 包名 / 版本 | `com.lanchat.app` / 1.0.0 (versionCode 1) |
+| APK 路径 | `dist/LANChat-debug.apk`（构建产物；发布时上传到 [Releases](https://github.com/js-ch3n/lan-chat/releases)） |
+| 大小 | 23,054,467 字节（约 22 MB） |
+| SHA-256 | `634BB574AEBCEA49FC44623129E71F451A2129FE98ECB93B30C9B95417B9DDBF` |
+| 包名 / 版本 | `com.lanchat.app` / 1.1.0 (versionCode 2) |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | 签名 | Android Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过） |
 | 内置网页 | `assets/web/index.html`、`assets/web/style.css`、`assets/web/app.js` |
@@ -237,10 +241,11 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 ## 已知限制
 
-- 不支持图片 / 文件 / 语音消息（第一版聚焦稳定的文字聊天）。
+- 支持图片，暂不支持文件与语音消息（1.1 聚焦稳定的文字与图片聊天）。
+- 上传的图片保存在主机上，最多保留 4000 个文件（超出后删除最旧的），没有按聊天室配额。
 - 不自动开启或关闭系统热点（由用户手动开启，App 提供跳转）。
 - 昵称全局唯一：离线后同一昵称可被重新使用并继承历史身份。
-- 没有账号体系与端到端加密，适用于可信的局域网环境。
+- 没有账号体系与端到端加密，适用于可信的局域网环境；图片地址无需 token 即可访问，拿到链接即可查看。
 - 未在真实多机热点环境中验证（见「测试与验证」说明）。
 
 ## 贡献

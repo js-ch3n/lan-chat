@@ -81,4 +81,6 @@ data class MessageEntity(
     @ColumnInfo(name = "sender_id") val senderId: Long,
     val content: String,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+    /** 图片消息的图片地址（/media/<id>.<ext>），文本消息为 null */
+    @ColumnInfo(name = "image_url") val imageUrl: String? = null,
 )

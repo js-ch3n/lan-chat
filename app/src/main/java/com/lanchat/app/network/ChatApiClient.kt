@@ -11,6 +11,7 @@ import com.lanchat.app.model.RoomDto
 import com.lanchat.app.model.RoomListResponse
 import com.lanchat.app.model.SessionRequest
 import com.lanchat.app.model.SessionResponse
+import com.lanchat.app.model.UploadResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
@@ -133,6 +134,16 @@ class ChatApiClient(private val json: Json = Protocol.json) : Closeable {
     suspend fun onlineUsers(token: String, roomId: Long? = null): OnlineUsersResponse {
         val query = if (roomId != null) "?roomId=$roomId" else ""
         return getJson("/api/v1/users/online$query", token)
+    }
+
+    /** 上传一张已压缩的图片（原始字节），返回可放进消息的 /media/... 地址 */
+    suspend fun uploadImage(token: String, bytes: ByteArray): UploadResponse {
+        val response = http.post(url("/api/v1/uploads")) {
+            bearerAuth(token)
+            contentType(ContentType.Application.OctetStream)
+            setBody(bytes)
+        }
+        return response.parse()
     }
 
     // ---------- WebSocket ----------

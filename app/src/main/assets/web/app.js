@@ -1,5 +1,6 @@
 /* LAN Chat 浏览器客户端：原生 JavaScript，无任何外部依赖。
- * 所有用户内容均通过 textContent 渲染，避免 XSS。 */
+ * 所有用户文本内容都通过 textContent 渲染，避免 XSS；
+ * 图片只加载服务器 /media/ 下的地址，来源不可被用户消息伪造。 */
 (function () {
   'use strict';
 
@@ -13,6 +14,15 @@
   var HISTORY_LIMIT = 50;
   var CATCH_UP_LIMIT = 200;
   var ROOMS_POLL_MS = 5000;
+
+  // 图片：客户端先压缩，再上传原始字节
+  var IMAGE_MAX_DIM = 1600;
+  var IMAGE_QUALITY = 0.85;
+  var IMAGE_MAX_SOURCE_BYTES = 24 * 1024 * 1024;
+  var DESKTOP_MIN_WIDTH = 900;
+
+  var SCRAMBLE_POOL = '▓▒░#%&@$*+=<>/\\|ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- 工具 ----------
   function $(id) { return document.getElementById(id); }
@@ -36,11 +46,56 @@
   }
   function noop() {}
   function isCoarsePointer() { return window.matchMedia && window.matchMedia('(pointer: coarse)').matches; }
+  function isDesktop() { return window.innerWidth >= DESKTOP_MIN_WIDTH; }
 
   var main = $('chat-main');
   function isNearBottom() { return main.scrollHeight - main.scrollTop - main.clientHeight < 80; }
   function scrollToBottom(smooth) {
     main.scrollTo({ top: main.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
+  // ---------- 氛围细节：涟漪 / 乱码解码 ----------
+  document.addEventListener('pointerdown', function (ev) {
+    var host = ev.target && ev.target.closest ? ev.target.closest('.press') : null;
+    if (!host || reduceMotion) return;
+    var rect = host.getBoundingClientRect();
+    var size = Math.max(rect.width, rect.height) * 2;
+    var span = document.createElement('span');
+    span.className = 'ripple';
+    span.style.width = size + 'px';
+    span.style.height = size + 'px';
+    span.style.left = (ev.clientX - rect.left - size / 2) + 'px';
+    span.style.top = (ev.clientY - rect.top - size / 2) + 'px';
+    host.appendChild(span);
+    setTimeout(function () { if (span.parentNode) span.parentNode.removeChild(span); }, 700);
+  }, { passive: true });
+
+  /** 乱码解码：字符先随机闪现，再自左向右逐位锁定为真实文字 */
+  function scrambleText(node, text, duration) {
+    if (!node) return;
+    text = text == null ? '' : String(text);
+    if (reduceMotion) { node.textContent = text; return; }
+    if (node._scrambleRaf) cancelAnimationFrame(node._scrambleRaf);
+    var len = text.length;
+    if (!len) { node.textContent = ''; return; }
+    var ms = duration || Math.min(760, 260 + len * 34);
+    var start = 0;
+    node.classList.add('decoding');
+    function frame(now) {
+      if (!start) start = now;
+      var p = Math.min(1, (now - start) / ms);
+      var revealed = Math.floor(p * len);
+      var out = '';
+      for (var i = 0; i < len; i++) {
+        var ch = text.charAt(i);
+        if (i < revealed || ch === ' ' || ch === '\n') out += ch;
+        else out += SCRAMBLE_POOL.charAt(Math.floor(Math.random() * SCRAMBLE_POOL.length));
+      }
+      node.textContent = out;
+      if (p < 1) node._scrambleRaf = requestAnimationFrame(frame);
+      else { node.textContent = text; node.classList.remove('decoding'); node._scrambleRaf = 0; }
+    }
+    node._scrambleRaf = requestAnimationFrame(frame);
   }
 
   // ---------- API ----------
@@ -117,6 +172,7 @@
     roomsTimer: null,
     manualClose: false,
     bannerTimer: null,
+    uploading: null,     // { previewUrl, url, blob, progress, xhr }
   };
 
   function isConnected() { return state.ws && state.ws.readyState === WebSocket.OPEN && state.wsState === 'open'; }
@@ -128,7 +184,12 @@
     Object.keys(views).forEach(function (k) { views[k].classList.toggle('hidden', k !== name); });
     currentView = name;
     if (name === 'rooms') startRoomsPolling(); else stopRoomsPolling();
-    if (name !== 'chat') closeSidebar();
+    if (name !== 'chat') {
+      // 离开聊天页时收起移动端抽屉；桌面端侧栏的显隐由 syncSidebarLayout 决定
+      sidebar.classList.remove('open');
+      $('sidebar-backdrop').classList.add('hidden');
+    }
+    syncSidebarLayout();
   }
 
   // ---------- 横幅 ----------
@@ -162,6 +223,10 @@
   }).catch(function () {
     $('server-info').textContent = '无法连接服务器 (' + location.host + ')';
   });
+
+  // 首屏标题逐个解码
+  var entryTitle = document.querySelector('[data-scramble="LAN Chat"]');
+  if (entryTitle) scrambleText(entryTitle, 'LAN Chat', 900);
 
   function enter(nickname) {
     var name = nickname.trim();
@@ -210,7 +275,7 @@
       list.appendChild(el('div', 'muted', '还没有聊天室，在下方创建一个吧'));
     }
     state.rooms.forEach(function (room) {
-      var card = el('button', 'room-card');
+      var card = el('button', 'room-card press');
       card.type = 'button';
       var avatar = el('div', 'avatar', (room.name || '?').charAt(0).toUpperCase());
       var body = el('div', 'body');
@@ -250,6 +315,7 @@
 
   function leaveServer() {
     disconnectSocket();
+    clearUpload();
     state.token = null;
     state.userId = null;
     state.rooms = [];
@@ -277,6 +343,7 @@
   }
   function resetConversation() {
     clearAckTimers();
+    clearUpload();
     state.items = [];
     state.seenIds = new Set();
     state.seenSys = new Set();
@@ -289,6 +356,7 @@
   $('btn-back').addEventListener('click', function () {
     // 返回列表：断开 WebSocket（在列表页不需要保持在线）
     disconnectSocket();
+    clearUpload();
     state.roomId = null;
     state.roomName = '';
     resetConversation();
@@ -311,8 +379,8 @@
       } else {
         state.items.push({
           kind: 'msg', key: 'm-' + p.messageId, messageId: p.messageId, clientMessageId: p.clientMessageId || null,
-          senderId: p.senderId, senderName: p.senderName, content: p.content, createdAt: p.createdAt,
-          mine: p.senderId === state.userId, status: 'sent', error: null, seq: 0,
+          senderId: p.senderId, senderName: p.senderName, content: p.content, imageUrl: p.imageUrl || null,
+          createdAt: p.createdAt, mine: p.senderId === state.userId, status: 'sent', error: null, seq: 0,
         });
       }
       changed = true;
@@ -326,6 +394,7 @@
     item.createdAt = p.createdAt;
     item.status = 'sent';
     item.error = null;
+    if (p.imageUrl !== undefined) item.imageUrl = p.imageUrl || item.imageUrl;
     delete state.pending[item.clientMessageId];
     clearAck(item.clientMessageId);
   }
@@ -394,18 +463,22 @@
   // ---------- 发送 ----------
   function send() {
     var text = $('input').value;
-    if (!text.trim()) return;
+    var upload = state.uploading;
+    if (!text.trim() && !(upload && upload.url)) return;
     if (text.length > 2000) { showBanner('消息不能超过 2000 个字符', 'err', 2500); return; }
     if (!state.roomId) return;
+    if (upload && !upload.url) { showBanner('图片还在上传，请稍候…', 'ok', 2000); return; }
     var cid = uid();
     var item = {
       kind: 'msg', key: 'c-' + cid, messageId: null, clientMessageId: cid, senderId: state.userId,
-      senderName: state.nickname, content: text, createdAt: nowSec(), mine: true, status: 'pending', error: null, seq: ++state.seq,
+      senderName: state.nickname, content: text, imageUrl: upload ? upload.url : null,
+      createdAt: nowSec(), mine: true, status: 'pending', error: null, seq: ++state.seq,
     };
     state.pending[cid] = item;
     state.items.push(item);
     $('input').value = '';
     autosize();
+    clearUpload();
     updateSendBtn();
     renderMessages();
     scrollToBottom(false);
@@ -420,7 +493,15 @@
       return;
     }
     try {
-      state.ws.send(JSON.stringify({ type: 'message.send', payload: { clientMessageId: item.clientMessageId, roomId: state.roomId, content: item.content } }));
+      state.ws.send(JSON.stringify({
+        type: 'message.send',
+        payload: {
+          clientMessageId: item.clientMessageId,
+          roomId: state.roomId,
+          content: item.content || '',
+          imageUrl: item.imageUrl || undefined,
+        },
+      }));
     } catch (e) {
       item.status = 'failed';
       item.error = '发送失败';
@@ -450,8 +531,189 @@
     deliver(item);
   }
 
+  // ---------- 图片：选择 / 压缩 / 上传 ----------
   var input = $('input');
   $('send-form').addEventListener('submit', function (ev) { ev.preventDefault(); send(); });
+
+  $('btn-image').addEventListener('click', function () { $('file-image').click(); });
+  $('file-image').addEventListener('change', function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (file) acceptImageFile(file);
+  });
+  $('upload-cancel').addEventListener('click', function (ev) { ev.preventDefault(); ev.stopPropagation(); clearUpload(); });
+
+  function acceptImageFile(file) {
+    if (!file.type || file.type.indexOf('image/') !== 0) {
+      showBanner('只能发送图片文件', 'err', 2500);
+      return;
+    }
+    if (file.size > IMAGE_MAX_SOURCE_BYTES) {
+      showBanner('图片太大（超过 24 MB）', 'err', 3000);
+      return;
+    }
+    clearUpload();
+    var upload = {
+      previewUrl: URL.createObjectURL(file),
+      url: null,
+      blob: null,
+      progress: 0,
+      xhr: null,
+      cancelled: false,
+    };
+    state.uploading = upload;
+    $('upload-thumb').src = upload.previewUrl;
+    $('upload-preview').classList.remove('hidden');
+    $('upload-preview').classList.add('uploading');
+    updateSendBtn();
+
+    compressImage(file).then(function (blob) {
+      if (upload.cancelled) return;
+      if (!blob) throw new Error('图片解码失败');
+      upload.blob = blob;
+      return startUpload(upload);
+    }).catch(function (err) {
+      if (upload.cancelled) return;
+      showBanner((err && err.message) || '图片处理失败', 'err', 3000);
+      clearUpload();
+    });
+  }
+
+  function compressImage(file) {
+    // iPhone 的 HEIC 等浏览器无法解码的格式，直接走原图上传（能解码与否交给 <img>）
+    return loadBitmap(file).then(function (bitmap) {
+      var w = bitmap.width;
+      var h = bitmap.height;
+      var scale = Math.min(1, IMAGE_MAX_DIM / Math.max(w, h));
+      var cw = Math.max(1, Math.round(w * scale));
+      var ch = Math.max(1, Math.round(h * scale));
+      var canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      if (file.type !== 'image/jpeg') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+      }
+      ctx.drawImage(bitmap, 0, 0, cw, ch);
+      if (bitmap.close) bitmap.close();
+      return new Promise(function (resolve) {
+        if (!canvas.toBlob) { resolve(file); return; }
+        canvas.toBlob(function (blob) { resolve(blob || file); }, 'image/jpeg', IMAGE_QUALITY);
+      });
+    });
+  }
+
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file).catch(function () { return loadImageElement(file); });
+    }
+    return loadImageElement(file);
+  }
+
+  function loadImageElement(file) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      var url = URL.createObjectURL(file);
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('无法读取该图片')); };
+      img.src = url;
+    });
+  }
+
+  function startUpload(upload) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      upload.xhr = xhr;
+      xhr.open('POST', '/api/v1/uploads');
+      xhr.setRequestHeader('Authorization', 'Bearer ' + state.token);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.onprogress = function (ev) {
+        if (ev.lengthComputable) {
+          upload.progress = ev.loaded / ev.total;
+          updateSendBtn();
+        }
+      };
+      xhr.onload = function () {
+        if (upload.cancelled) return;
+        if (xhr.status >= 200 && xhr.status < 300) {
+          var data = null;
+          try { data = JSON.parse(xhr.responseText); } catch (e) { data = null; }
+          if (!data || !data.url) { reject(new Error('服务器未返回图片地址')); return; }
+          upload.url = data.url;
+          upload.progress = 1;
+          $('upload-preview').classList.remove('uploading');
+          updateSendBtn();
+          resolve(data.url);
+          return;
+        }
+        var msg = '图片上传失败';
+        try {
+          var err = JSON.parse(xhr.responseText);
+          if (err && err.error) msg = err.error;
+        } catch (e) { /* ignore */ }
+        if (xhr.status === 401) {
+          // 服务器重启导致会话失效：重建会话后重试一次
+          api('POST', '/api/v1/session', { nickname: state.nickname }).then(function (s) {
+            state.token = s.token;
+            state.userId = s.user_id;
+            return startUpload(upload);
+          }).then(resolve, reject);
+          return;
+        }
+        reject(new Error(msg));
+      };
+      xhr.onerror = function () { reject(new Error('图片上传失败，请检查网络')); };
+      xhr.send(upload.blob || new Blob([]));
+    });
+  }
+
+  function clearUpload() {
+    var upload = state.uploading;
+    if (!upload) return;
+    upload.cancelled = true;
+    if (upload.xhr) { try { upload.xhr.abort(); } catch (e) { /* ignore */ } }
+    if (upload.previewUrl) URL.revokeObjectURL(upload.previewUrl);
+    state.uploading = null;
+    $('upload-preview').classList.add('hidden');
+    $('upload-preview').classList.remove('uploading');
+    $('upload-thumb').removeAttribute('src');
+    updateSendBtn();
+  }
+
+  // 拖拽与粘贴图片
+  ['dragenter', 'dragover'].forEach(function (type) {
+    document.addEventListener(type, function (ev) {
+      if (currentView !== 'chat') return;
+      if (!ev.dataTransfer || Array.prototype.indexOf.call(ev.dataTransfer.types || [], 'Files') < 0) return;
+      ev.preventDefault();
+      $('send-form').classList.add('drag-over');
+    });
+  });
+  document.addEventListener('dragleave', function (ev) {
+    if (ev.relatedTarget) return;
+    $('send-form').classList.remove('drag-over');
+  });
+  document.addEventListener('drop', function (ev) {
+    if (currentView !== 'chat') return;
+    var files = ev.dataTransfer && ev.dataTransfer.files;
+    if (!files || !files.length) return;
+    ev.preventDefault();
+    $('send-form').classList.remove('drag-over');
+    acceptImageFile(files[0]);
+  });
+  document.addEventListener('paste', function (ev) {
+    if (currentView !== 'chat') return;
+    var items = ev.clipboardData && ev.clipboardData.items;
+    if (!items) return;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf('image/') === 0) {
+        var file = items[i].getAsFile();
+        if (file) { ev.preventDefault(); acceptImageFile(file); return; }
+      }
+    }
+  });
+
   input.addEventListener('keydown', function (ev) {
     // 桌面端 Enter 发送，Shift+Enter 换行；触屏设备保留换行
     if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && !isCoarsePointer()) {
@@ -462,14 +724,20 @@
   input.addEventListener('input', function () { autosize(); updateSendBtn(); });
   function autosize() {
     input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+    input.style.height = Math.min(input.scrollHeight, 148) + 'px';
   }
-  function updateSendBtn() { $('btn-send').disabled = !input.value.trim(); }
+  function updateSendBtn() {
+    $('btn-send').disabled = !input.value.trim() && !(state.uploading && state.uploading.url);
+  }
 
   // ---------- 渲染 ----------
   function renderAll() { renderHeader(); renderMessages(); renderUsers(); }
+
   function renderHeader() {
-    $('room-name').textContent = state.roomName;
+    var roomNameNode = $('room-name');
+    if (roomNameNode.textContent !== state.roomName && !roomNameNode.classList.contains('decoding')) {
+      scrambleText(roomNameNode, state.roomName, 620);
+    }
     var sub = '';
     if (state.online.length) sub += state.online.length + ' 人在线';
     if (state.wsState === 'reconnecting') sub += (sub ? ' · ' : '') + '正在重连…';
@@ -479,34 +747,55 @@
     if (state.online.length) { badge.textContent = state.online.length > 99 ? '99+' : String(state.online.length); badge.classList.remove('hidden'); }
     else badge.classList.add('hidden');
   }
+
+  function buildMessageNode(it) {
+    var wrap = el('div', 'msg ' + (it.mine ? 'me' : 'other') + (it.status === 'failed' ? ' failed' : ''));
+    wrap.dataset.key = it.key;
+    if (!it.mine) wrap.appendChild(el('div', 'sender', it.senderName));
+    if (it.imageUrl) {
+      var media = el('div', 'bubble media');
+      var img = document.createElement('img');
+      img.src = it.imageUrl;
+      img.alt = '图片消息';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('click', function () { openLightbox(it.imageUrl); });
+      media.appendChild(img);
+      if (it.content) media.appendChild(el('div', 'caption', it.content));
+      wrap.appendChild(media);
+    } else {
+      wrap.appendChild(el('div', 'bubble', it.content));
+    }
+    var meta = el('div', 'meta');
+    meta.appendChild(el('span', 'time', fmtTime(it.createdAt)));
+    if (it.mine) {
+      if (it.status === 'pending') meta.appendChild(el('span', 'status pending', '发送中…'));
+      else if (it.status === 'failed') {
+        var retryBtn = el('span', 'status failed', '发送失败 · 重试');
+        retryBtn.title = it.error || '';
+        retryBtn.addEventListener('click', function () { retry(it.clientMessageId); });
+        meta.appendChild(retryBtn);
+      }
+    }
+    wrap.appendChild(meta);
+    return wrap;
+  }
+
   function renderMessages() {
     var near = isNearBottom();
     var prevHeight = main.scrollHeight;
     var prevTop = main.scrollTop;
     var frag = document.createDocumentFragment();
     $('btn-load-earlier').classList.toggle('hidden', !state.hasEarlier);
+    if (!state.items.length) {
+      var empty = el('div', 'empty-state');
+      empty.appendChild(el('strong', null, '这里还很安静'));
+      empty.appendChild(document.createTextNode('说点什么，或把图片拖进窗口'));
+      frag.appendChild(empty);
+    }
     state.items.forEach(function (it) {
-      if (it.kind === 'sys') {
-        frag.appendChild(el('div', 'system', it.text));
-        return;
-      }
-      var wrap = el('div', 'msg ' + (it.mine ? 'me' : 'other') + (it.status === 'failed' ? ' failed' : ''));
-      wrap.dataset.key = it.key;
-      if (!it.mine) wrap.appendChild(el('div', 'sender', it.senderName));
-      wrap.appendChild(el('div', 'bubble', it.content));
-      var meta = el('div', 'meta');
-      meta.appendChild(el('span', 'time', fmtTime(it.createdAt)));
-      if (it.mine) {
-        if (it.status === 'pending') meta.appendChild(el('span', 'status pending', '发送中…'));
-        else if (it.status === 'failed') {
-          var retryBtn = el('span', 'status failed', '发送失败 · 重试');
-          retryBtn.title = it.error || '';
-          retryBtn.addEventListener('click', function () { retry(it.clientMessageId); });
-          meta.appendChild(retryBtn);
-        }
-      }
-      wrap.appendChild(meta);
-      frag.appendChild(wrap);
+      if (it.kind === 'sys') { frag.appendChild(el('div', 'system', it.text)); return; }
+      frag.appendChild(buildMessageNode(it));
     });
     var box = $('messages');
     box.textContent = '';
@@ -514,6 +803,7 @@
     if (near) scrollToBottom(false);
     else main.scrollTop = prevTop + (main.scrollHeight - prevHeight);
   }
+
   $('btn-load-earlier').addEventListener('click', function () {
     if (state.loadingEarlier || !state.hasEarlier || !state.roomId) return;
     var before = minServerId();
@@ -545,6 +835,7 @@
     renderUsers();
     renderHeader();
   }
+
   function renderUsers() {
     var list = $('users-list');
     list.textContent = '';
@@ -556,27 +847,83 @@
       list.appendChild(li);
     });
     $('online-count').textContent = state.online.length;
+    renderGooStack();
   }
 
-  // ---------- 侧栏 ----------
+  /** 侧栏顶部的黏性融合头像堆：相邻圆形色块会像液体一样黏在一起 */
+  function renderGooStack() {
+    var stack = $('online-stack');
+    if (!stack) return;
+    stack.textContent = '';
+    var shown = Math.min(state.online.length, 4);
+    for (var i = 0; i < shown; i++) stack.appendChild(el('span', 'goo-dot'));
+    if (state.online.length === 0) stack.classList.add('hidden');
+    else stack.classList.remove('hidden');
+  }
+
+  // ---------- 灯箱 ----------
+  var lightbox = $('lightbox');
+  function openLightbox(url) {
+    if (!url) return;
+    $('lightbox-img').src = url;
+    lightbox.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    $('lightbox-close').focus();
+  }
+  function closeLightbox() {
+    lightbox.classList.add('hidden');
+    $('lightbox-img').removeAttribute('src');
+    document.body.style.overflow = '';
+  }
+  $('lightbox').addEventListener('click', function (ev) {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  $('lightbox-close').addEventListener('click', closeLightbox);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !lightbox.classList.contains('hidden')) closeLightbox();
+  });
+
+  // ---------- 侧栏：移动端抽屉 / 桌面端常驻两列 ----------
   var sidebar = $('sidebar');
+
+  /** 桌面端：侧栏显示与否通过 #view-chat.no-side 切换整列网格 */
+  function syncSidebarLayout() {
+    if (isDesktop()) {
+      sidebar.classList.remove('open');
+      $('sidebar-backdrop').classList.add('hidden');
+      views.chat.classList.toggle('no-side', sidebar.classList.contains('hidden'));
+    } else {
+      views.chat.classList.remove('no-side');
+      if (!sidebar.classList.contains('open')) sidebar.classList.add('hidden');
+    }
+  }
   function openSidebar() {
+    if (isDesktop()) {
+      sidebar.classList.remove('hidden');
+      syncSidebarLayout();
+      return;
+    }
     sidebar.classList.remove('hidden');
     sidebar.classList.add('open');
     $('sidebar-backdrop').classList.remove('hidden');
   }
   function closeSidebar() {
     sidebar.classList.remove('open');
-    if (window.innerWidth < 900) sidebar.classList.add('hidden');
     $('sidebar-backdrop').classList.add('hidden');
+    if (isDesktop()) {
+      sidebar.classList.add('hidden');
+      syncSidebarLayout();
+    } else {
+      sidebar.classList.add('hidden');
+    }
   }
-  $('btn-users').addEventListener('click', openSidebar);
+  $('btn-users').addEventListener('click', function () {
+    if (isDesktop() && !sidebar.classList.contains('hidden')) closeSidebar();
+    else openSidebar();
+  });
   $('btn-close-sidebar').addEventListener('click', closeSidebar);
   $('sidebar-backdrop').addEventListener('click', closeSidebar);
-  window.addEventListener('resize', function () {
-    if (window.innerWidth >= 900 && currentView === 'chat') { sidebar.classList.remove('hidden'); }
-    else if (!sidebar.classList.contains('open')) sidebar.classList.add('hidden');
-  });
+  window.addEventListener('resize', syncSidebarLayout);
 
   // ---------- WebSocket ----------
   function wsUrl() {
@@ -731,6 +1078,7 @@
           failed.error = p.error || '发送失败';
           delete state.pending[p.clientMessageId];
           renderMessages();
+          if (failed.imageUrl) showBanner(p.error || '图片消息发送失败', 'err', 3000);
         }
         break;
       }

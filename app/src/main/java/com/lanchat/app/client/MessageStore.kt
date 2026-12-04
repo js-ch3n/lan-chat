@@ -19,6 +19,8 @@ data class ChatMessage(
     val error: String? = null,
     /** 本地序号，用于排列未发送消息 */
     val localSeq: Long = 0L,
+    /** 图片消息的图片地址（/media/...）；文本消息为 null */
+    val imageUrl: String? = null,
 )
 
 sealed interface ChatItem {
@@ -69,6 +71,7 @@ object MessageStore {
             mine = senderId == myUserId,
             status = MessageStatus.Sent,
             messageId = messageId,
+            imageUrl = imageUrl,
         )
     )
 

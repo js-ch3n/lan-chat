@@ -68,6 +68,10 @@
     <string name="client_loading">加载中…</string>
     <string name="client_chat_input_hint">输入消息…</string>
     <string name="client_chat_send">发送</string>
+    <string name="client_chat_send_image">发送图片</string>
+    <string name="client_image_message">图片消息</string>
+    <string name="client_image_load_failed">图片加载失败</string>
+    <string name="client_image_read_failed">无法读取这张图片</string>
     <string name="client_online_users">在线用户</string>
     <string name="client_load_earlier">加载更早的消息</string>
     <string name="client_status_connected">已连接</string>

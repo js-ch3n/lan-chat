@@ -65,6 +65,10 @@ data class ClientUiState(
     val hasEarlier: Boolean = false,
     val isLoadingEarlier: Boolean = false,
     val isBusy: Boolean = false,
+    /** 正在上传图片（输入栏显示进度） */
+    val isUploadingImage: Boolean = false,
+    /** 图片地址前缀（服务器根地址），用于把 /media/... 拼成可加载的绝对地址 */
+    val mediaBaseUrl: String = "",
     /** 一次性错误提示 */
     val error: String? = null,
 )
@@ -152,6 +156,7 @@ class ClientViewModel(
                         onlineUsers = emptyList(),
                         connection = ConnectionState.Idle,
                         isBusy = false,
+                        mediaBaseUrl = base,
                     )
                 }
                 _navigation.trySend(ClientNav.ToRooms)
@@ -340,6 +345,32 @@ class ClientViewModel(
     fun sendMessage(raw: String) {
         val content = raw
         Validation.contentError(content)?.let { (_, message) -> return showError(message) }
+        enqueue(content, imageUrl = null)
+    }
+
+    /** 上传并发送一张图片（图片已在本地压缩） */
+    fun sendImage(bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        val state = _ui.value
+        if (state.currentRoom == null) return
+        if (state.isUploadingImage) return
+        _ui.update { it.copy(isUploadingImage = true) }
+        viewModelScope.launch {
+            try {
+                val (token, _) = ensureSession()
+                val upload = api.uploadImage(token, bytes)
+                enqueue(content = "", imageUrl = upload.url)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                showError(friendly(e))
+            } finally {
+                _ui.update { it.copy(isUploadingImage = false) }
+            }
+        }
+    }
+
+    /** 把一条消息加入本地列表并尝试发送（文本与图片共用） */
+    private fun enqueue(content: String, imageUrl: String?) {
         val state = _ui.value
         val roomId = state.currentRoom?.id ?: return
         val clientMessageId = UUID.randomUUID().toString()
@@ -353,6 +384,7 @@ class ClientViewModel(
             mine = true,
             status = MessageStatus.Pending,
             localSeq = ++localSeq,
+            imageUrl = imageUrl,
         )
         updateMessages(MessageStore.addLocal(state.messages, message))
         trySend(message)
@@ -370,7 +402,10 @@ class ClientViewModel(
             updateMessages(MessageStore.markFailed(_ui.value.messages, message.clientMessageId, "尚未连接服务器"))
             return
         }
-        val frame = Protocol.encodePayload(WsType.MESSAGE_SEND, MessageSendPayload(message.clientMessageId, message.roomId, message.content))
+        val frame = Protocol.encodePayload(
+            WsType.MESSAGE_SEND,
+            MessageSendPayload(message.clientMessageId, message.roomId, message.content, message.imageUrl),
+        )
         val result = ws.outgoing.trySend(Frame.Text(frame))
         if (result.isFailure) {
             updateMessages(MessageStore.markFailed(_ui.value.messages, message.clientMessageId, "连接已断开"))

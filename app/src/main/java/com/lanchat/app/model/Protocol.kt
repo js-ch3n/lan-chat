@@ -46,6 +46,9 @@ object ErrorCode {
     const val NOT_IN_ROOM = "NOT_IN_ROOM"
     const val INVALID_CONTENT = "INVALID_CONTENT"
     const val CONTENT_TOO_LONG = "CONTENT_TOO_LONG"
+    const val MEDIA_TOO_LARGE = "MEDIA_TOO_LARGE"
+    const val UNSUPPORTED_MEDIA = "UNSUPPORTED_MEDIA"
+    const val INVALID_ATTACHMENT = "INVALID_ATTACHMENT"
     const val RATE_LIMITED = "RATE_LIMITED"
     const val UNAUTHORIZED = "UNAUTHORIZED"
     const val INTERNAL = "INTERNAL"
@@ -97,6 +100,8 @@ data class MessageSendPayload(
     val clientMessageId: String,
     val roomId: Long,
     val content: String,
+    /** 图片消息：先上传到 /api/v1/uploads，再带上返回的 /media/... 地址 */
+    val imageUrl: String? = null,
 )
 
 @Serializable
@@ -122,6 +127,8 @@ data class MessagePayload(
     /** Unix 时间戳（秒） */
     val createdAt: Long,
     val clientMessageId: String? = null,
+    /** 图片消息的图片地址（/media/<id>.<ext>）；文本消息为 null */
+    val imageUrl: String? = null,
 )
 
 @Serializable
@@ -224,6 +231,14 @@ data class OnlineUserDto(
 @Serializable
 data class OnlineUsersResponse(
     val users: List<OnlineUserDto>,
+)
+
+/** 图片上传结果（`POST /api/v1/uploads`） */
+@Serializable
+data class UploadResponse(
+    /** 可直接放进消息或 `<img src>` 的相对地址：/media/<id>.<ext> */
+    val url: String,
+    val size: Long,
 )
 
 @Serializable

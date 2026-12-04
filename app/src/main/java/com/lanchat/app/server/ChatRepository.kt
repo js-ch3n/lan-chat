@@ -50,6 +50,8 @@ sealed interface PostResult {
 class ChatRepository(
     private val db: AppDatabase,
     val hub: SessionHub,
+    /** 图片附件存储；为 null 时服务端不接受图片消息 */
+    private val media: MediaStore? = null,
     private val clock: () -> Long = { System.currentTimeMillis() / 1000 },
 ) {
     private val userDao = db.userDao()
@@ -186,16 +188,34 @@ class ChatRepository(
     /**
      * 处理一条待发送消息：校验 -> 写入数据库（幂等） -> 返回结果。
      * 调用方在 [PostResult.Created] 时负责广播。
+     *
+     * 图片消息：imageUrl 必须指向服务器上真实存在的上传文件（防止客户端塞入任意外链）。
+     * 图片消息允许没有文字，但图片与文字不能同时为空。
      */
     suspend fun postMessage(
         user: UserEntity,
         currentRoomId: Long,
         clientMessageId: String,
         content: String,
+        imageUrl: String? = null,
     ): PostResult {
-        Validation.contentError(content)?.let { (code, msg) -> throw ChatException(code, msg) }
         if (!Validation.isValidClientMessageId(clientMessageId)) {
             throw ChatException(ErrorCode.INVALID_REQUEST, "clientMessageId 非法")
+        }
+        val normalizedImage = if (imageUrl.isNullOrBlank()) null else {
+            media?.normalizeUrl(imageUrl)
+                ?: throw ChatException(ErrorCode.INVALID_ATTACHMENT, "图片不存在或已过期，请重新上传")
+        }
+        if (normalizedImage == null) {
+            Validation.contentError(content)?.let { (code, msg) -> throw ChatException(code, msg) }
+        } else {
+            // 图片消息可以有说明文字，也可以只有图片
+            if (content.length > Validation.CONTENT_MAX) {
+                throw ChatException(ErrorCode.CONTENT_TOO_LONG, "消息内容不能超过 ${Validation.CONTENT_MAX} 个字符")
+            }
+            if (content.indexOf('\u0000') >= 0) {
+                throw ChatException(ErrorCode.INVALID_CONTENT, "消息内容包含非法字符")
+            }
         }
         val entity = MessageEntity(
             clientMessageId = clientMessageId,
@@ -203,6 +223,7 @@ class ChatRepository(
             senderId = user.id,
             content = content,
             createdAt = clock(),
+            imageUrl = normalizedImage,
         )
         val (persisted, created) = messageDao.insertAndLoad(entity)
         val message = persisted ?: throw ChatException(ErrorCode.INTERNAL, "消息写入失败", HttpStatusCode.InternalServerError)
@@ -260,4 +281,5 @@ internal fun MessageRow.toPayload() = MessagePayload(
     content = content,
     createdAt = createdAt,
     clientMessageId = clientMessageId,
+    imageUrl = imageUrl,
 )

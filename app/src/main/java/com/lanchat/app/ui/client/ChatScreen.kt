@@ -1,6 +1,8 @@
 package com.lanchat.app.ui.client
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,11 +54,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,7 +73,11 @@ import com.lanchat.app.client.ClientViewModel
 import com.lanchat.app.client.ConnectionState
 import com.lanchat.app.client.MessageStatus
 import com.lanchat.app.model.WsUser
+import com.lanchat.app.util.ImageCompressor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -86,6 +95,18 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
     var showUsers by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val imageReadFailed = stringResource(R.string.client_image_read_failed)
+
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) { ImageCompressor.fromUri(context, uri) }
+                if (bytes != null) vm.sendImage(bytes) else snackbar.showSnackbar(imageReadFailed)
+            }
+        }
+    }
 
     BackHandler(onBack = onBack)
 
@@ -161,6 +182,8 @@ fun ChatScreen(
                     value = input,
                     onValueChange = { input = it },
                     onSend = ::submit,
+                    onPickImage = { pickImage.launch("image/*") },
+                    uploading = state.isUploadingImage,
                     enabled = state.currentRoom != null,
                 )
             }
@@ -190,6 +213,7 @@ fun ChatScreen(
                         is ChatItem.System -> SystemMessage(item)
                         is ChatItem.Message -> MessageBubble(
                             message = item.message,
+                            mediaBaseUrl = state.mediaBaseUrl,
                             onRetry = { vm.retryMessage(item.message.clientMessageId) },
                         )
                     }
@@ -243,15 +267,28 @@ private fun InputBar(
     value: String,
     onValueChange: (String) -> Unit,
     onSend: () -> Unit,
+    onPickImage: () -> Unit,
+    uploading: Boolean,
     enabled: Boolean,
 ) {
     Surface(tonalElevation = 3.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
+            IconButton(onClick = onPickImage, enabled = enabled && !uploading) {
+                if (uploading) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        Icons.Filled.Image,
+                        contentDescription = stringResource(R.string.client_chat_send_image),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
@@ -291,9 +328,10 @@ private fun SystemMessage(item: ChatItem.System) {
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage, onRetry: () -> Unit) {
+private fun MessageBubble(message: ChatMessage, mediaBaseUrl: String, onRetry: () -> Unit) {
     val mine = message.mine
     val alignment = if (mine) Alignment.End else Alignment.Start
+    val imageUrl = absoluteImageUrl(mediaBaseUrl, message.imageUrl)
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
         if (!mine) {
             Text(
@@ -314,8 +352,21 @@ private fun MessageBubble(message: ChatMessage, onRetry: () -> Unit) {
             modifier = Modifier.widthIn(max = 300.dp),
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                SelectionContainer {
-                    Text(message.content, style = MaterialTheme.typography.bodyLarge)
+                if (imageUrl != null) {
+                    RemoteImage(
+                        url = imageUrl,
+                        contentDescription = stringResource(R.string.client_image_message),
+                        modifier = Modifier
+                            .width(240.dp)
+                            .height(180.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                    )
+                    if (message.content.isNotBlank()) Spacer(Modifier.height(6.dp))
+                }
+                if (message.content.isNotBlank()) {
+                    SelectionContainer {
+                        Text(message.content, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
                 Row(
                     modifier = Modifier.align(Alignment.End),
@@ -348,6 +399,12 @@ private fun MessageBubble(message: ChatMessage, onRetry: () -> Unit) {
             }
         }
     }
+}
+
+private fun absoluteImageUrl(base: String, path: String?): String? {
+    if (path.isNullOrBlank()) return null
+    if (path.startsWith("http://") || path.startsWith("https://")) return path
+    return base.trimEnd('/') + path
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

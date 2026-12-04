@@ -33,9 +33,10 @@ object ChatServerEngine {
         port: Int,
         repository: ChatRepository,
         assets: WebAssets,
+        media: MediaStore? = null,
         log: (String) -> Unit = {},
     ): EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration> =
         embeddedServer(CIO, host = BIND_HOST, port = port) {
-            ChatServer(repository, assets, log).install(this)
+            ChatServer(repository = repository, assets = assets, media = media, log = log).install(this)
         }
 }
