@@ -1,0 +1,28 @@
+# Gradle
+.gradle/
+build/
+app/build/
+.kotlin/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android / IDE
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk.idsig
+
+# 本地 SDK 路径（每台机器不同，由 build_apk 脚本自动生成，不应提交）
+local.properties
+
+# 构建产物（APK 请通过 GitHub Releases 发布）
+dist/*.apk
+
+# 测试临时目录（Robolectric）
+.tmp/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.log

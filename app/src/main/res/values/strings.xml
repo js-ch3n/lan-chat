@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">LAN Chat</string>
+    <string name="fgs_special_use_subtype">在局域网内运行用户主动启动的 HTTP/WebSocket 聊天服务器，供同一热点下的设备通过浏览器或 App 访问</string>
+
+    <!-- 通用 -->
+    <string name="action_back">返回</string>
+    <string name="action_copy">复制地址</string>
+    <string name="action_share">分享地址</string>
+    <string name="action_open_settings">打开热点设置</string>
+    <string name="copied_toast">已复制到剪贴板</string>
+
+    <!-- 首页 -->
+    <string name="home_title">LAN Chat</string>
+    <string name="home_subtitle">完全离线的局域网多人聊天</string>
+    <string name="home_host_title">创建聊天室</string>
+    <string name="home_host_desc">本机作为主机：开启个人热点并启动内嵌聊天服务器，其他设备通过浏览器或 App 加入</string>
+    <string name="home_client_title">加入聊天室</string>
+    <string name="home_client_desc">作为客户端：输入主机地址和昵称，加入已有的局域网聊天室</string>
+
+    <!-- 主机 -->
+    <string name="host_title">主机模式</string>
+    <string name="host_state_stopped">服务未运行</string>
+    <string name="host_state_starting">正在启动服务…</string>
+    <string name="host_state_running">服务运行中</string>
+    <string name="host_state_stopping">正在停止服务…</string>
+    <string name="host_state_error">服务启动失败</string>
+    <string name="host_action_start">启动服务</string>
+    <string name="host_action_stop">停止服务</string>
+    <string name="host_action_join_local">以本机身份进入聊天</string>
+    <string name="host_hotspot_title">热点状态</string>
+    <string name="host_hotspot_detected">已检测到热点/局域网接口：%1$s</string>
+    <string name="host_hotspot_not_detected">未检测到热点网络接口，请先在系统设置中开启个人热点</string>
+    <string name="host_ip_title">服务器地址</string>
+    <string name="host_ip_candidates">检测到 %1$d 个可用 IPv4 地址，请选择热点所在网段</string>
+    <string name="host_ip_manual">手动指定 IP</string>
+    <string name="host_ip_manual_hint">例如 192.168.43.1</string>
+    <string name="host_port">端口</string>
+    <string name="host_access_url">访问地址</string>
+    <string name="host_qr_hint">用其他设备的浏览器或相机扫码加入</string>
+    <string name="host_online_title">在线用户</string>
+    <string name="host_online_count">%1$d 人在线</string>
+    <string name="host_online_empty">暂无在线用户，等待其他设备加入…</string>
+    <string name="host_server_ip_label">监听 0.0.0.0:%1$d（所有 IPv4 接口）</string>
+    <string name="host_uptime">已运行 %1$s</string>
+    <string name="host_notification_channel">聊天服务</string>
+    <string name="host_notification_title">LAN Chat 服务运行中</string>
+    <string name="host_notification_text">%1$s · %2$d 人在线</string>
+    <string name="host_notification_stop">停止服务</string>
+    <string name="host_error_port_in_use">端口 %1$d 已被占用，请更换端口或关闭占用该端口的应用</string>
+    <string name="host_error_generic">启动失败：%1$s</string>
+    <string name="host_started_at">服务启动于 %1$s</string>
+
+    <!-- 客户端 -->
+    <string name="client_setup_title">加入聊天室</string>
+    <string name="client_server_address">服务器地址</string>
+    <string name="client_server_address_hint">例如 http://192.168.43.1:8080</string>
+    <string name="client_nickname">昵称</string>
+    <string name="client_nickname_hint">1-20 个字符</string>
+    <string name="client_action_connect">连接并加入</string>
+    <string name="client_use_local">使用本机地址 127.0.0.1</string>
+    <string name="client_rooms_title">聊天室</string>
+    <string name="client_rooms_create">新建聊天室</string>
+    <string name="client_room_name_hint">聊天室名称（1-30 个字符）</string>
+    <string name="client_room_members">%1$d 人加入</string>
+    <string name="client_room_online">%1$d 人在线</string>
+    <string name="client_rooms_empty">还没有聊天室</string>
+    <string name="client_loading">加载中…</string>
+    <string name="client_chat_input_hint">输入消息…</string>
+    <string name="client_chat_send">发送</string>
+    <string name="client_online_users">在线用户</string>
+    <string name="client_load_earlier">加载更早的消息</string>
+    <string name="client_status_connected">已连接</string>
+    <string name="client_status_connecting">连接中…</string>
+    <string name="client_status_reconnecting">连接断开，正在重连（第 %1$d 次）…</string>
+    <string name="client_status_failed">连接失败：%1$s</string>
+    <string name="client_status_idle">未连接</string>
+    <string name="client_msg_failed">发送失败</string>
+    <string name="client_msg_retry">重试</string>
+    <string name="client_msg_sending">发送中…</string>
+    <string name="client_msg_pending_offline">尚未连接，消息未发送</string>
+    <string name="client_action_retry">重试</string>
+    <string name="client_action_leave">断开连接</string>
+    <string name="client_action_refresh">刷新聊天室列表</string>
+    <string name="client_system_joined">%1$s 加入了聊天室</string>
+    <string name="client_system_left">%1$s 离开了聊天室</string>
+    <string name="client_system_you_joined">你已加入「%1$s」</string>
+    <string name="client_action_create">创建</string>
+    <string name="client_action_cancel">取消</string>
+    <string name="client_action_join">加入</string>
+    <string name="client_error_invalid_address">服务器地址格式不正确</string>
+    <string name="client_error_invalid_nickname">昵称需为 1-20 个字符</string>
+    <string name="client_error_unreachable">无法连接服务器，请确认已连接主机热点并检查地址</string>
+
+    <!-- 通知权限 -->
+    <string name="notif_permission_rationale">需要通知权限才能在后台稳定运行聊天服务（Android 13 及以上）</string>
+    <string name="notif_channel_name">聊天服务</string>
+</resources>

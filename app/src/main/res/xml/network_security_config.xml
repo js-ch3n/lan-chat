@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 局域网聊天使用明文 HTTP/WebSocket（动态 IP，无域名，无法申请可信证书），因此允许明文流量。
+     不引入自签名证书，避免浏览器/客户端信任问题。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
