@@ -1,4 +1,4 @@
-﻿# LAN Chat — 完全离线的局域网多人聊天
+# LAN Chat — 完全离线的局域网多人聊天
 
 [English](README.md) | **简体中文**
 
@@ -20,7 +20,7 @@
 
 ## 下载安装
 
-- **APK 下载**：[Releases](https://github.com/js-ch3n/lan-chat/releases/latest) 中的 `LANChat-debug.apk`（约 22 MB，使用 Android 默认 Debug 签名，可直接安装）
+- **APK 下载**：[Releases v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0) 中的 `LANChat-debug.apk`（约 22 MB，使用 Android 默认 Debug 签名，可直接安装）
 - 系统要求：Android 8.0（API 26）及以上
 - 安装时需允许「安装未知来源应用」；首次启动主机服务时建议授予通知权限
 - 也可以从源码自行构建：见 [构建 APK](#构建-apk)
@@ -230,7 +230,7 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 | 项目 | 值 |
 |---|---|
-| APK 路径 | `dist/LANChat-debug.apk`（构建产物；发布时上传到 [Releases](https://github.com/js-ch3n/lan-chat/releases)） |
+| APK 路径 | `dist/LANChat-debug.apk`（发布在 [Releases · v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0)） |
 | 大小 | 23,054,467 字节（约 22 MB） |
 | SHA-256 | `634BB574AEBCEA49FC44623129E71F451A2129FE98ECB93B30C9B95417B9DDBF` |
 | 包名 / 版本 | `com.lanchat.app` / 1.1.0 (versionCode 2) |

@@ -1,4 +1,4 @@
-﻿# LAN Chat — Fully Offline LAN Multi-User Chat
+# LAN Chat — Fully Offline LAN Multi-User Chat
 
 **English** | [简体中文](README.zh-CN.md)
 
@@ -20,7 +20,7 @@ One Android phone turns on its personal hotspot and starts the built-in chat ser
 
 ## Download and Install
 
-- **APK download**: `LANChat-debug.apk` from [Releases](https://github.com/js-ch3n/lan-chat/releases/latest) (~22 MB, signed with the default Android debug key, installs directly)
+- **APK download**: `LANChat-debug.apk` from [Releases v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0) (~22 MB, signed with the default Android debug key, installs directly)
 - Requirements: Android 8.0 (API 26) or newer
 - Installation needs "Install unknown apps" permission; allowing notification permission is recommended the first time you start the host service
 - You can also build it yourself from source: see [Build the APK](#build-the-apk)
@@ -230,7 +230,7 @@ Notes:
 
 | Item | Value |
 |---|---|
-| APK path | `dist/LANChat-debug.apk` (build output; upload to [Releases](https://github.com/js-ch3n/lan-chat/releases) when publishing) |
+| APK path | `dist/LANChat-debug.apk` (published in [Releases · v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0)) |
 | Size | 23,054,467 bytes (~22 MB) |
 | SHA-256 | `634BB574AEBCEA49FC44623129E71F451A2129FE98ECB93B30C9B95417B9DDBF` |
 | Package / version | `com.lanchat.app` / 1.1.0 (versionCode 2) |
