@@ -20,7 +20,7 @@
 
 ## 下载安装
 
-- **APK 下载**：[Releases v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0) 中的 `LANChat-debug.apk`（约 22 MB，使用 Android 默认 Debug 签名，可直接安装）
+- **APK 下载**：[Releases v1.1.1](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.1) 中的 `LANChat-debug.apk`（约 22 MB，使用项目固定发布签名，可直接安装；从 v1.0.0 / v1.1.0 升级需先卸载一次，见[构建 APK](#构建-apk)）
 - 系统要求：Android 8.0（API 26）及以上
 - 安装时需允许「安装未知来源应用」；首次启动主机服务时建议授予通知权限
 - 也可以从源码自行构建：见 [构建 APK](#构建-apk)
@@ -126,7 +126,21 @@ Linux / Ubuntu / WSL / macOS：
 ./gradlew testDebugUnitTest    # 运行单元测试与集成测试
 ```
 
-APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可直接安装；项目中不包含任何签名密钥或密码。
+正式发布的 APK 使用**固定签名**，保证后续版本能覆盖安装。私钥放在仓库之外，由项目根目录的 `keystore.properties` 引用（两者都在 `.gitignore` 中）：
+
+```properties
+# keystore.properties（不要提交）
+storeFile=/absolute/path/to/lanchat-release.jks
+storePassword=…
+keyAlias=lanchat
+keyPassword=…
+```
+
+该文件存在时，`debug` 与 `release` 两个变体都用它签名；不存在时回退到 Gradle 默认的 Debug 密钥（`~/.android/debug.keystore`），克隆者仍可直接构建。请务必备份 keystore 与口令——丢失后将无法再更新已安装的 App。
+
+证书 SHA-256：`7F:43:E8:AC:D2:48:74:C9:78:DF:06:82:2C:3C:82:FD:35:D6:27:6B:35:D3:5B:F3:35:0F:35:DF:31:77:5B:FC`
+
+> **从 v1.0.0 / v1.1.0 升级？** 这两个版本用的是各机器本地的 Debug 密钥，Android 会拒绝覆盖安装（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`）。先卸载旧版、安装 v1.1.1 一次，之后所有版本都能正常覆盖安装。
 
 ## 安装与使用
 
@@ -230,12 +244,12 @@ APK 使用 Gradle 默认的 Debug 签名（`~/.android/debug.keystore`），可�
 
 | 项目 | 值 |
 |---|---|
-| APK 路径 | `dist/LANChat-debug.apk`（发布在 [Releases · v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0)） |
-| 大小 | 23,054,467 字节（约 22 MB） |
-| SHA-256 | `634BB574AEBCEA49FC44623129E71F451A2129FE98ECB93B30C9B95417B9DDBF` |
-| 包名 / 版本 | `com.lanchat.app` / 1.1.0 (versionCode 2) |
+| APK 路径 | `dist/LANChat-debug.apk`（发布在 [Releases · v1.1.1](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.1)） |
+| 大小 | 23,103,735 字节（约 22 MB） |
+| SHA-256 | `54B3E2AB1236BB7FF522DF068017FACB8EEDFECB1F455D6A74A56F96AE1D084D` |
+| 包名 / 版本 | `com.lanchat.app` / 1.1.1 (versionCode 3) |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
-| 签名 | Android Debug 证书，APK Signature Scheme v2（`apksigner verify` 通过） |
+| 签名 | 项目固定发布密钥，APK Signature Scheme v1+v2+v3；证书 SHA-256 `7F43E8AC…5BFC` |
 | 内置网页 | `assets/web/index.html`、`assets/web/style.css`、`assets/web/app.js` |
 | Manifest | `ChatService` 声明 `foregroundServiceType=0x40000000`（specialUse）与 `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` |
 

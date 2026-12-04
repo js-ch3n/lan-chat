@@ -20,7 +20,7 @@ One Android phone turns on its personal hotspot and starts the built-in chat ser
 
 ## Download and Install
 
-- **APK download**: `LANChat-debug.apk` from [Releases v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0) (~22 MB, signed with the default Android debug key, installs directly)
+- **APK download**: `LANChat-debug.apk` from [Releases v1.1.1](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.1) (~22 MB, signed with the project release key, installs directly; upgrading from v1.0.0 / v1.1.0 needs one uninstall, see [Build the APK](#build-the-apk))
 - Requirements: Android 8.0 (API 26) or newer
 - Installation needs "Install unknown apps" permission; allowing notification permission is recommended the first time you start the host service
 - You can also build it yourself from source: see [Build the APK](#build-the-apk)
@@ -126,7 +126,21 @@ The script runs the following in order: check the Java version → check the And
 ./gradlew testDebugUnitTest    # Run unit tests and integration tests
 ```
 
-The APK uses Gradle's default debug signing key (`~/.android/debug.keystore`) and installs directly; the project contains no signing keys or passwords.
+Release builds are signed with a **fixed project key** so that later versions install over earlier ones. The key lives outside the repository and is referenced by `keystore.properties` in the project root (both are git-ignored):
+
+```properties
+# keystore.properties (never commit this file)
+storeFile=/absolute/path/to/lanchat-release.jks
+storePassword=…
+keyAlias=lanchat
+keyPassword=…
+```
+
+When that file is present, **both** `debug` and `release` variants are signed with it; when it is absent the build falls back to Gradle's default debug key (`~/.android/debug.keystore`) so a fresh clone still builds. The keystore and its passwords must be backed up — losing them means no future version can update an installed app.
+
+Certificate SHA-256: `7F:43:E8:AC:D2:48:74:C9:78:DF:06:82:2C:3C:82:FD:35:D6:27:6B:35:D3:5B:F3:35:0F:35:DF:31:77:5B:FC`
+
+> **Upgrading from v1.0.0 / v1.1.0?** Those two releases were signed with machine-local debug keys, so Android refuses to update them (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Uninstall the old app once, install v1.1.1, and every later version will update normally.
 
 ## Install and Use
 
@@ -230,12 +244,12 @@ Notes:
 
 | Item | Value |
 |---|---|
-| APK path | `dist/LANChat-debug.apk` (published in [Releases · v1.1.0](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.0)) |
-| Size | 23,054,467 bytes (~22 MB) |
-| SHA-256 | `634BB574AEBCEA49FC44623129E71F451A2129FE98ECB93B30C9B95417B9DDBF` |
-| Package / version | `com.lanchat.app` / 1.1.0 (versionCode 2) |
+| APK path | `dist/LANChat-debug.apk` (published in [Releases · v1.1.1](https://github.com/js-ch3n/lan-chat/releases/tag/v1.1.1)) |
+| Size | 23,103,735 bytes (~22 MB) |
+| SHA-256 | `54B3E2AB1236BB7FF522DF068017FACB8EEDFECB1F455D6A74A56F96AE1D084D` |
+| Package / version | `com.lanchat.app` / 1.1.1 (versionCode 3) |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
-| Signing | Android debug certificate, APK Signature Scheme v2 (`apksigner verify` passes) |
+| Signing | Project release key, APK Signature Scheme v1+v2+v3; certificate SHA-256 `7F43E8AC…5BFC` |
 | Bundled web assets | `assets/web/index.html`, `assets/web/style.css`, `assets/web/app.js` |
 | Manifest | `ChatService` declares `foregroundServiceType=0x40000000` (specialUse) and `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` |
 

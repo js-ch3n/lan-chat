@@ -16,6 +16,11 @@ captures/
 # 本地 SDK 路径（每台机器不同，由 build_apk 脚本自动生成，不应提交）
 local.properties
 
+# 发布签名（私钥与口令绝不能提交；换机器时需单独拷贝并妥善备份）
+keystore.properties
+*.jks
+*.keystore
+
 # 构建产物（APK 请通过 GitHub Releases 发布）
 dist/*.apk
 
